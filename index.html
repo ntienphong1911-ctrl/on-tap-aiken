@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ôn tập trắc nghiệm từ tệp Aiken</title>
+<meta name="claude:search" content="Ứng dụng web ôn tập trắc nghiệm Python: đọc ngân hàng câu hỏi định dạng Aiken, phát hiện câu sai cú pháp theo số dòng, làm bài ở chế độ luyện tập hoặc kiểm tra có tính giờ, trộn câu, chấm điểm thang 10 và xem lịch sử. Giống một trình luyện thi trắc nghiệm đơn giản.">
+<style>
+:root{--bg:#F3F0E8;--fg:#12202F;--card:#fff;--mut:#5C6B7A;--acc:#1F8A85;--ok:#1E7B4A;--bad:#C2411C;--line:#D8D2C4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12202F;--fg:#F3F0E8;--card:#1D3249;--mut:#9FB0C0;--acc:#4FC3BD;--ok:#5FD08F;--bad:#FF8A65;--line:#33495F}}
+:root[data-theme="dark"]{--bg:#12202F;--fg:#F3F0E8;--card:#1D3249;--mut:#9FB0C0;--acc:#4FC3BD;--ok:#5FD08F;--bad:#FF8A65;--line:#33495F}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Segoe UI",system-ui,Arial,sans-serif}
+main{max-width:780px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:20px 0 8px}
+.sub{color:var(--mut);margin:0 0 16px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+nav button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 14px;border-radius:8px;cursor:pointer}
+nav button.on,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;height:220px;font:13px/1.5 Consolas,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px}
+input,select{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+input[type=number]{width:90px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.opt{display:block;width:100%;text-align:left;margin:8px 0;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;cursor:pointer}
+.opt.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,transparent)}
+.opt.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 18%,transparent)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+.err{border-left:4px solid var(--bad);padding:4px 10px;margin:6px 0;background:var(--bg)}
+.score{font-size:40px;font-weight:700}
+.tm{font:700 20px Consolas,monospace}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><main>
+<h1>Ôn tập trắc nghiệm từ tệp Aiken</h1>
+<p class="sub">Bản chạy thử trên web, cùng logic với chương trình Python của nhóm.</p>
+<nav id="nav"><button data-t="bank" class="on">Ngân hàng câu hỏi</button><button data-t="lam">Làm bài</button><button data-t="ls">Lịch sử</button></nav>
+
+<section id="bank">
+<div class="card">
+<p class="mut" style="margin-top:0">Dán nội dung Aiken hoặc chọn tệp. Ngân hàng mẫu gồm 33 câu, trong đó có 3 câu cố ý sai cú pháp.</p>
+<textarea id="src" spellcheck="false"></textarea>
+<div class="row"><button class="btn pri" id="parse">Phân tích tệp</button><button class="btn" id="reset">Khôi phục ngân hàng mẫu</button><input type="file" id="file" accept=".aiken,.txt,text/plain"></div>
+<div id="rep"></div>
+</div>
+<div class="card"><h2 style="margin-top:0">Tìm câu hỏi</h2><input id="q" placeholder="Từ khóa, ví dụ: list" style="width:100%"><div id="found" class="mut" style="margin-top:8px"></div></div>
+</section>
+
+<section id="lam" hidden>
+<div class="card" id="cfg">
+<div class="row"><label>Chế độ <select id="mode"><option value="luyen_tap">Luyện tập (báo đúng/sai ngay)</option><option value="kiem_tra">Kiểm tra (giới hạn thời gian)</option></select></label></div>
+<div class="row"><label>Số câu <input type="number" id="n" min="1" value="10"></label><label id="mwrap" hidden>Thời gian (phút) <input type="number" id="min" min="0.1" step="0.5" value="10"></label></div>
+<div class="row"><button class="btn pri" id="go">Bắt đầu</button></div><div id="cmsg" class="bad"></div>
+</div>
+<div class="card" id="quiz" hidden></div>
+<div class="card" id="res" hidden></div>
+</section>
+
+<section id="ls" hidden>
+<div class="card"><div id="stat"></div>
+<div class="row"><label>Sắp xếp <select id="sort"><option value="diem">Điểm cao trước</option><option value="ngay">Mới nhất trước</option></select></label><button class="btn" id="clr">Xóa lịch sử</button></div>
+<div class="wrap"><table id="tbl"></table></div></div>
+</section>
+</main>
+<script>
+const SAMPLE="Hàm nào trả về số phần tử của một list?\nA. size()\nB. len()\nC. count()\nD. length()\nANSWER: B\n\nKết quả của \"Python\"[0] là gì?\nA. P\nB. y\nC. Python\nD. Lỗi cú pháp\nANSWER: A\n\nKiểu dữ liệu của giá trị 3.0 là gì?\nA. int\nB. str\nC. bool\nD. float\nANSWER: D\n\nPhương thức nào thêm một phần tử vào cuối list?\nA. add()\nB. insert()\nC. append()\nD. push()\nANSWER: C\n\nKết quả của biểu thức 7 // 2 là gì?\nA. 3.5\nB. 3\nC. 4\nD. 1\nANSWER: B\n\nKết quả của biểu thức 2 ** 3 là gì?\nA. 6\nB. 5\nC. 8\nD. 9\nANSWER: C\n\nChế độ mở tệp nào ghi dữ liệu và xóa nội dung cũ của tệp?\nA. \"w\"\nB. \"r\"\nC. \"a\"\nD. \"x\"\nANSWER: A\n\nHàm nào chuyển chuỗi \"12\" thành số nguyên?\nA. str()\nB. int()\nC. float()\nD. list()\n\nTừ khóa nào dùng để định nghĩa một hàm?\nA. func\nB. def\nC. function\nD. define\nANSWER: B\n\nKết quả của \"abc\".upper() là gì?\nA. \"ABC\"\nB. \"Abc\"\nC. \"abc\"\nD. Lỗi cú pháp\nANSWER: A\n\nĐặc điểm nào đúng với tuple?\nA. Thêm phần tử bằng append()\nB. Không thể thay đổi sau khi tạo\nC. Chỉ chứa được số\nD. Không có chỉ số\nANSWER: B\n\nTrong dict, giá trị được truy cập thông qua gì?\nA. Khóa (key)\nB. Chỉ số vị trí\nC. Chỉ số âm\nD. Tên kiểu dữ liệu\nANSWER: A\n\nKết quả của len({\"a\": 1, \"b\": 2}) là gì?\nA. 1\nB. 3\nC. 2\nD. 4\nANSWER: C\n\nPhương thức nào xóa khoảng trắng ở hai đầu chuỗi?\nA. trim()\nB. strip()\nC. cut()\nD. clean()\nANSWER: B\n\nKết quả của \"a,b,c\".split(\",\") là gì?\nA. ['a', 'b', 'c']\nB. \"a b c\"\nC. ('a', 'b', 'c')\nD. ['a,b,c']\nANSWER: A\n\nTừ khóa nào dùng để khai báo một lớp?\nA. object\nB. struct\nC. class\nD. type\nANSWER: C\n\nTừ khóa nào thoát ngay khỏi vòng lặp hiện tại?\nA. exit\nB. stop\nC. break\nD. continue\nANSWER: E\n\nPhương thức đặc biệt nào được gọi khi tạo đối tượng mới?\nA. __init__\nB. __new_obj__\nC. __start__\nD. __main__\nANSWER: A\n\nKhai báo class B(A): có nghĩa là gì?\nA. A kế thừa B\nB. B kế thừa A\nC. B chứa A\nD. A và B độc lập\nANSWER: B\n\nGhi đè (override) phương thức là gì?\nA. Lớp con định nghĩa lại phương thức cùng tên của lớp cha\nB. Xóa phương thức của lớp cha\nC. Tạo hai phương thức cùng tên trong một lớp\nD. Gọi một phương thức hai lần\nANSWER: A\n\nCặp từ khóa nào dùng để bắt ngoại lệ?\nA. for ... in\nB. if ... else\nC. try ... except\nD. with ... as\nANSWER: C\n\nHàm int(\"abc\") gây ra ngoại lệ nào?\nA. TypeError\nB. ValueError\nC. NameError\nD. IndexError\nANSWER: B\n\nThuộc tính có tên bắt đầu bằng dấu gạch dưới (_ten) theo quy ước có nghĩa là gì?\nA. Hằng số\nB. Thuộc tính của lớp cha\nC. Thuộc tính nội bộ, không nên truy cập trực tiếp từ bên ngoài\nD. Thuộc tính đã bị xóa\nANSWER: C\n\nDecorator @property dùng để làm gì?\nA. Cho phép đọc phương thức như một thuộc tính, không cần dấu ngoặc\nB. Tạo biến toàn cục\nC. Khai báo hằng số\nD. Tự động ghi tệp\nANSWER: A\n\nHàm random.shuffle(ds) làm gì?\nA. Trả về một list mới đã sắp xếp\nB. Xáo trộn thứ tự các phần tử của list tại chỗ\nC. Chọn ngẫu nhiên một phần tử\nD. Đảo ngược list\nANSWER: B\n\nPhương thức nào đọc tất cả các dòng của tệp vào một list?\nA. readline()\nB) readlines()\nC. readall()\nD. getlines()\nANSWER: B\n\nKết quả của sorted([3, 1, 2]) là gì?\nA. [3, 2, 1]\nB. [1, 3, 2]\nC. [1, 2, 3]\nD. (1, 2, 3)\nANSWER: C\n\nMô-đun chuẩn nào dùng để đọc và ghi dữ liệu JSON?\nA. json\nB. math\nC. random\nD. time\nANSWER: A\n\nLợi ích của câu lệnh with open(...) as f là gì?\nA. Mã hóa nội dung tệp\nB. Mở tệp nhanh hơn\nC. Cho phép nhiều chương trình cùng ghi\nD. Tự động đóng tệp khi kết thúc khối lệnh\nANSWER: D\n\nKết quả của [1, 2, 3][-1] là gì?\nA. 1\nB. 2\nC. 3\nD. Lỗi chỉ số\nANSWER: C\n\nKết quả của \"Hello\"[1:3] là gì?\nA. \"He\"\nB. \"el\"\nC. \"ell\"\nD. \"ello\"\nANSWER: B\n\nHàm nào nhận dữ liệu nhập từ bàn phím (kiểu chuỗi)?\nA. scan()\nB. print()\nC. get()\nD. input()\nANSWER: D\n\nKết quả của bool([]) là gì?\nA. True\nB. False\nC. None\nD. Lỗi cú pháp\nANSWER: B\n";
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DA=/^([A-Z])\.\s+(\S.*)$/,AN=/^ANSWER:\s*([A-Za-z])\s*$/,KEY='aiken_lich_su';
+let bank=[],run=null,tmr=null;
+function block(k){
+ const de=k[0][1];
+ if(DA.test(de)||de.toUpperCase().startsWith('ANSWER'))return[null,[k[0][0],'thiếu dòng câu hỏi']];
+ const o=[];let ans=null,ln=0;
+ for(const[n,t]of k.slice(1)){
+  if(ans!==null)return[null,[n,'có dòng thừa sau dòng ANSWER']];
+  if(t.toUpperCase().startsWith('ANSWER')){const m=AN.exec(t);if(!m)return[null,[n,'dòng ANSWER sai định dạng (cần “ANSWER: X”)']];ans=m[1].toUpperCase();ln=n;continue}
+  const m=DA.exec(t);if(!m)return[null,[n,'đáp án sai định dạng (cần dạng “A. nội dung”)']];
+  const want=String.fromCharCode(65+o.length);
+  if(m[1]!==want)return[null,[n,`đáp án ${m[1]} sai thứ tự (cần ${want})`]];
+  if(o.length>=5)return[null,[n,'quá 5 lựa chọn']];
+  o.push(m[2].trim());
+ }
+ const last=k[k.length-1][0];
+ if(ans===null)return[null,[last,'thiếu dòng ANSWER']];
+ if(o.length<2)return[null,[last,'cần ít nhất 2 lựa chọn']];
+ const d=ans.charCodeAt(0)-65;
+ if(d>=o.length)return[null,[ln,`đáp án ${ans} không có trong lựa chọn`]];
+ return[{de,o,d},null];
+}
+function parse(text){
+ const qs=[],errs=[];let k=[];
+ const fl=()=>{if(k.length){const[q,e]=block(k);q?qs.push(q):errs.push(e);k=[]}};
+ text.replace(/^\uFEFF/,'').split(/\r?\n/).forEach((l,i)=>{const t=l.trim();t?k.push([i+1,t]):fl()});
+ fl();return{qs,errs};
+}
+function load(){
+ const{qs,errs}=parse($('#src').value);bank=qs;
+ $('#rep').innerHTML=`<p><b class="ok">Đã nạp ${qs.length} câu hợp lệ</b>, <b class="${errs.length?'bad':'ok'}">phát hiện ${errs.length} câu sai cú pháp.</b></p>`+errs.map(([n,m])=>`<div class="err"><b>Dòng ${n}:</b> ${esc(m)}</div>`).join('');
+ $('#n').max=qs.length;if(+$('#n').value>qs.length)$('#n').value=qs.length||1;
+ find();
+}
+function find(){
+ const k=$('#q').value.trim().toLowerCase(),f=$('#found');
+ if(!k){f.textContent='';return}
+ const r=bank.map((q,i)=>[i+1,q]).filter(([,q])=>[q.de,...q.o].some(t=>t.toLowerCase().includes(k)));
+ f.innerHTML=r.length?r.map(([i,q])=>`[${i}] ${esc(q.de)}`).join('<br>')+`<br><b>Tìm thấy ${r.length} câu.</b>`:'Không tìm thấy câu nào.';
+}
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function hist(){try{const v=JSON.parse(localStorage.getItem(KEY));return Array.isArray(v)?v:[]}catch(e){return[]}}
+function saveH(b){try{localStorage.setItem(KEY,JSON.stringify([...hist(),b]))}catch(e){}}
+function tab(t){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(t==='ls')renderH()}
+function start(){
+ const mode=$('#mode').value,n=parseInt($('#n').value,10),min=parseFloat($('#min').value);
+ if(!bank.length)return $('#cmsg').textContent='Chưa có câu hỏi hợp lệ, hãy nạp tệp ở tab Ngân hàng.';
+ if(!(n>=1&&n<=bank.length))return $('#cmsg').textContent=`Số câu phải từ 1 đến ${bank.length}.`;
+ if(mode==='kiem_tra'&&!(min>0))return $('#cmsg').textContent='Thời gian phải lớn hơn 0.';
+ $('#cmsg').textContent='';
+ const qs=shuf(bank).slice(0,n).map(q=>({de:q.de,o:shuf(q.o.map((t,j)=>({t,ok:j===q.d})))}));
+ run={mode,qs,i:0,pick:[],end:mode==='kiem_tra'?Date.now()+min*60000:0};
+ $('#cfg').hidden=true;$('#res').hidden=true;$('#quiz').hidden=false;
+ clearInterval(tmr);if(run.end){tmr=setInterval(tick,500)}
+ show();
+}
+function tick(){const s=Math.max(0,Math.ceil((run.end-Date.now())/1000)),t=$('#tm');if(t)t.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;if(s<=0)finish('Hết giờ, bài được nộp tự động.')}
+function show(){
+ const q=run.qs[run.i];
+ $('#quiz').innerHTML=`<div class="row" style="justify-content:space-between"><b>Câu ${run.i+1}/${run.qs.length}</b>${run.end?'<span class="tm" id="tm"></span>':'<span class="mut">Luyện tập</span>'}</div><p style="font-size:18px">${esc(q.de)}</p>`+q.o.map((o,j)=>`<button class="opt" data-j="${j}"><b>${String.fromCharCode(65+j)}.</b> ${esc(o.t)}</button>`).join('')+'<div id="fb"></div>';
+ if(run.end)tick();
+}
+function answer(j){
+ const q=run.qs[run.i];if(run.pick[run.i]!==undefined)return;
+ run.pick[run.i]=j;
+ if(run.mode==='kiem_tra')return next();
+ document.querySelectorAll('.opt').forEach((b,x)=>{b.disabled=true;if(q.o[x].ok)b.classList.add('ok');else if(x===j)b.classList.add('bad')});
+ const last=run.i===run.qs.length-1;
+ $('#fb').innerHTML=`<p class="${q.o[j].ok?'ok':'bad'}"><b>${q.o[j].ok?'Đúng!':'Sai.'}</b></p><button class="btn pri" id="nx">${last?'Xem kết quả':'Câu tiếp'}</button>`;
+}
+function next(){run.i++;run.i>=run.qs.length?finish(''):show()}
+function finish(msg){
+ if(!run)return;clearInterval(tmr);
+ const q=run.qs,dung=q.filter((x,i)=>run.pick[i]!==undefined&&x.o[run.pick[i]].ok).length,diem=Math.round(dung/q.length*1000)/100;
+ const b={ngay:new Date().toISOString().slice(0,19).replace('T',' '),che_do:run.mode,dung,da_lam:run.pick.filter(x=>x!==undefined).length,tong:q.length,diem};
+ saveH(b);
+ $('#quiz').hidden=true;$('#res').hidden=false;
+ $('#res').innerHTML=`${msg?`<p class="bad"><b>${msg}</b></p>`:''}<div class="score">${diem}/10</div><p>${dung}/${q.length} câu đúng (đã làm ${b.da_lam} câu). Đã lưu vào lịch sử.</p>`+
+ q.map((x,i)=>{const p=run.pick[i],okk=p!==undefined&&x.o[p].ok,ans=x.o.findIndex(o=>o.ok);return`<div class="err" style="border-color:var(--${okk?'ok':'bad'})"><b>${i+1}. ${esc(x.de)}</b><br>${p===undefined?'<span class="bad">Chưa trả lời</span>':`Bạn chọn: ${String.fromCharCode(65+p)}. ${esc(x.o[p].t)}`}${okk?'':`<br><span class="ok">Đáp án đúng: ${String.fromCharCode(65+ans)}. ${esc(x.o[ans].t)}</span>`}</div>`}).join('')+'<div class="row"><button class="btn pri" id="again">Làm lại</button></div>';
+ run=null;
+}
+function renderH(){
+ const ls=hist(),by=$('#sort').value;
+ if(!ls.length){$('#stat').innerHTML='<p class="mut">Chưa có lịch sử.</p>';$('#tbl').innerHTML='';return}
+ const d=ls.map(b=>b.diem),tb=Math.round(d.reduce((a,c)=>a+c,0)/d.length*100)/100;
+ $('#stat').innerHTML=`<p>Số lần làm: <b>${ls.length}</b> · Điểm TB: <b>${tb}</b> · Cao nhất: <b>${Math.max(...d)}</b> · Thấp nhất: <b>${Math.min(...d)}</b></p>`;
+ const s=[...ls].sort((a,b)=>by==='diem'?b.diem-a.diem:(a.ngay<b.ngay?1:-1)).slice(0,20);
+ $('#tbl').innerHTML='<tr><th>Ngày giờ</th><th>Chế độ</th><th>Đúng</th><th>Điểm</th></tr>'+s.map(b=>`<tr><td>${esc(b.ngay)}</td><td>${b.che_do==='kiem_tra'?'Kiểm tra':'Luyện tập'}</td><td>${b.dung}/${b.tong}</td><td>${b.diem}</td></tr>`).join('');
+}
+$('#src').value=SAMPLE;
+$('#nav').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t)};
+$('#parse').onclick=load;
+$('#reset').onclick=()=>{$('#src').value=SAMPLE;load()};
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#src').value=r.result;load()};r.readAsText(f,'utf-8')};
+$('#q').oninput=find;
+$('#mode').onchange=()=>{$('#mwrap').hidden=$('#mode').value!=='kiem_tra'};
+$('#go').onclick=start;
+$('#quiz').onclick=e=>{const b=e.target.closest('.opt');if(b&&!b.disabled)answer(+b.dataset.j);if(e.target.id==='nx')next()};
+$('#res').onclick=e=>{if(e.target.id==='again'){$('#res').hidden=true;$('#cfg').hidden=false}};
+$('#sort').onchange=renderH;
+let sure=false;$('#clr').onclick=()=>{if(!sure){sure=true;$('#clr').textContent='Bấm lần nữa để xóa hết';return}sure=false;$('#clr').textContent='Xóa lịch sử';try{localStorage.removeItem(KEY)}catch(e){}renderH()};
+load();
+</script>
+</body>
+</html>
